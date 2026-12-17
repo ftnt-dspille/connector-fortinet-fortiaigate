@@ -12,7 +12,7 @@
   "data": [
     {
       "@type": "WorkflowCollection",
-      "name": "Sample - Fortinet FortiAIGate - 1.7.1",
+      "name": "Sample - Fortinet FortiAIGate - 1.7.3",
       "description": "Sample playbooks for the \"Fortinet FortiAIGate\" connector. If you are planning to use the sample playbooks in your environment, ensure that you clone those playbooks and move them to a different collection, since the sample playbook collection gets deleted during connector upgrade and delete.",
       "visible": true,
       "image": null,
@@ -40,7 +40,7 @@
             "extend_days"
           ],
           "synchronous": false,
-          "lastModifyDate": 1792590295,
+          "lastModifyDate": 1795035010,
           "collection": "/api/3/workflow_collections/4fe1532e-7f9e-5e85-a1b2-cd75697515de",
           "versions": [],
           "triggerStep": "/api/3/workflow_steps/0f8913f7-f43b-5782-9503-d2c55b7c1657",
@@ -438,7 +438,7 @@
             "extend_days"
           ],
           "synchronous": false,
-          "lastModifyDate": 1792590295,
+          "lastModifyDate": 1795035010,
           "collection": "/api/3/workflow_collections/4fe1532e-7f9e-5e85-a1b2-cd75697515de",
           "versions": [],
           "triggerStep": "/api/3/workflow_steps/f362ca55-98c1-5ab1-b8dd-a82f355852d7",
@@ -856,7 +856,7 @@
             "api_body"
           ],
           "synchronous": false,
-          "lastModifyDate": 1792590295,
+          "lastModifyDate": 1795035010,
           "collection": "/api/3/workflow_collections/4fe1532e-7f9e-5e85-a1b2-cd75697515de",
           "versions": [],
           "triggerStep": "/api/3/workflow_steps/60c69ede-451c-5a1b-a892-e341f6ae6539",
@@ -917,7 +917,7 @@
                 "conditions": [
                   {
                     "option": "Path given and allowed",
-                    "condition": "{{ vars.secret_path and (vars.secret_path | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) and '..' not in vars.secret_path.split('/') and '.' not in vars.secret_path.split('/') }}",
+                    "condition": "{{ (vars.secret_path | length) > 0 and (vars.secret_path | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) is not none and '..' not in vars.secret_path.split('/') and '.' not in vars.secret_path.split('/') }}",
                     "step_iri": "/api/3/workflow_steps/0f7c0233-7be0-50b2-88aa-c023465ba865",
                     "step_name": "CheckPathFree"
                   },
@@ -1435,7 +1435,7 @@
             "api_body"
           ],
           "synchronous": false,
-          "lastModifyDate": 1792590295,
+          "lastModifyDate": 1795035010,
           "collection": "/api/3/workflow_collections/4fe1532e-7f9e-5e85-a1b2-cd75697515de",
           "versions": [],
           "triggerStep": "/api/3/workflow_steps/1177de25-4472-52fa-a130-185c437c2682",
@@ -1497,7 +1497,7 @@
                 "conditions": [
                   {
                     "option": "Have key_id, request_id and a safe secret_folder",
-                    "condition": "{{ (vars.key_id | string | length) > 0 and (vars.request_id | string | length) > 0 and vars.secret_folder and (vars.secret_folder | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) and '..' not in vars.secret_folder.split('/') and '.' not in vars.secret_folder.split('/') }}",
+                    "condition": "{{ (vars.key_id | string | length) > 0 and (vars.request_id | string | length) > 0 and (vars.secret_folder | length) > 0 and (vars.secret_folder | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) is not none and '..' not in vars.secret_folder.split('/') and '.' not in vars.secret_folder.split('/') }}",
                     "step_iri": "/api/3/workflow_steps/378e317c-b6d6-5e61-ac34-00c2d9abbce7",
                     "step_name": "VerifyBlock"
                   },
@@ -3002,6 +3002,893 @@
         },
         {
           "@type": "Workflow",
+          "name": "Recover Revoked FortiAIGate Key in Vault",
+          "aliasName": null,
+          "tag": "",
+          "recordTags": [],
+          "description": "API endpoint that brings an app back after the FortiAIGate key behind its Vault secret was revoked. A revoked key cannot be renewed or rotated, so this issues a REPLACEMENT key in the same workspace, with the old key's rate and token limits and provider access, and writes its secret into the same Vault secret (only api_key changes; base_url, model and any other field are kept). An app that reads the secret, for example through a Vault watcher or agent, picks the new key up on its own.\nPOST a JSON body: secret_path (required: the Vault secret that holds the revoked key) and expires_in_days (default 7). The secret must carry the faig_key_id tag. Only a key whose status is revoked is replaced: an active or expired key is refused with key_not_revoked, so a healthy app's key is never swapped; use the renewal playbooks for those.\nThe replacement is verified on the data plane. If the Vault write fails, the new key is revoked again, so no working key is left outside Vault. The secret's metadata gets the new faig_key_id, faig_key_name and faig_expires_at, plus faig_recovered_from (the revoked key id) and faig_recovered_at; the earlier faig_revoked_* stamps are kept as history. Ends with outcome (recovered, recovered_unverified, key_not_revoked, secret_not_found, not_tagged, key_lookup_failed, create_failed, write_failed, secret_path_required or secret_path_not_allowed), secret_path, key_id (the new key), old_key_id, key_name and expires_at. The default HashiCorp Vault KV configuration needs read and patch on the metadata path and patch on the data path. Replacement keys do not copy guardrail policy ids: the gateway applies its organization-wide policies to every new key.",
+          "isActive": true,
+          "debug": true,
+          "singleRecordExecution": false,
+          "remoteExecutableFlag": 0,
+          "parameters": [
+            "api_body"
+          ],
+          "synchronous": false,
+          "lastModifyDate": 1795035010,
+          "collection": "/api/3/workflow_collections/4fe1532e-7f9e-5e85-a1b2-cd75697515de",
+          "versions": [],
+          "triggerStep": "/api/3/workflow_steps/9a57a4b7-1c9c-5b0b-9af3-6ffba185aa66",
+          "steps": [
+            {
+              "@type": "WorkflowStep",
+              "name": "Start",
+              "description": null,
+              "arguments": {
+                "route": "fortiaigate/recover-key",
+                "authentication_methods": [
+                  ""
+                ],
+                "step_variables": {
+                  "input": {
+                    "params": {
+                      "api_body": "{{vars.request.data}}",
+                      "api_params": "{{vars.request.params}}"
+                    }
+                  }
+                },
+                "triggerOnSource": true,
+                "triggerOnReplicate": false,
+                "__triggerLimit": true
+              },
+              "status": null,
+              "top": "120",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/df26c7a2-4166-4ca5-91e5-548e24c01b5f",
+              "group": null,
+              "uuid": "9a57a4b7-1c9c-5b0b-9af3-6ffba185aa66"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "ParseRequest",
+              "description": null,
+              "arguments": {
+                "secret_path": "{{ (vars.request.body | from_json if vars.request.body is string else vars.request.body).secret_path | default('', true) | trim('/') }}",
+                "expires_in_days": "{{ (vars.request.body | from_json if vars.request.body is string else vars.request.body).expires_in_days | default(7, true) }}"
+              },
+              "status": null,
+              "top": "250",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "9c7ca56b-f837-52c7-9ae5-bf2b22f7a84d"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "PathAllowed",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "Path given and allowed",
+                    "condition": "{{ (vars.secret_path | length) > 0 and (vars.secret_path | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) is not none and '..' not in vars.secret_path.split('/') and '.' not in vars.secret_path.split('/') }}",
+                    "step_iri": "/api/3/workflow_steps/15bee753-d273-5660-9b74-8c32fedcd09b",
+                    "step_name": "ReadSecretMeta"
+                  },
+                  {
+                    "option": "Path missing or not allowed",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/dae1efed-a8d5-5af4-879c-92cd83ef88e2",
+                    "step_name": "BadPath"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "380",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "7e7813b5-92d7-54f0-8eaa-2d1f76bb8052"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "ReadSecretMeta",
+              "description": null,
+              "arguments": {
+                "connector": "hashicorp-vault-kv",
+                "operation": "read_metadata",
+                "config": "",
+                "params": {
+                  "path": "{{ vars.secret_path }}",
+                  "missing_ok": true
+                },
+                "version": "1.2.1",
+                "name": "HashiCorp Vault KV",
+                "operationTitle": "Get Secret Metadata",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "510",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "15bee753-d273-5660-9b74-8c32fedcd09b"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "TaggedSecret",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "Secret exists and names its key",
+                    "condition": "{{ vars.steps.ReadSecretMeta.data.exists and (vars.steps.ReadSecretMeta.data.custom_metadata.faig_key_id | default('', true) | length) > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/f8bd8866-f73a-5b33-b30e-4325faf24040",
+                    "step_name": "GetOldKey"
+                  },
+                  {
+                    "option": "Secret missing or not tagged",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/e32481be-9357-5a35-bfce-0e2272dd714b",
+                    "step_name": "NoSecret"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "640",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "36ad6f89-171e-5b2a-8c71-8ad8b5cbbc50"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "GetOldKey",
+              "description": null,
+              "arguments": {
+                "connector": "fortinet-fortiaigate",
+                "operation": "get_virtual_key",
+                "config": "",
+                "ignore_errors": true,
+                "params": {
+                  "key_id": "{{ vars.steps.ReadSecretMeta.data.custom_metadata.faig_key_id }}"
+                },
+                "version": "1.7.1",
+                "name": "Fortinet FortiAIGate",
+                "operationTitle": "Get Virtual Key",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "770",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "f8bd8866-f73a-5b33-b30e-4325faf24040"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "OldKeyFound",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "Key found on the gateway",
+                    "condition": "{{ (vars.steps.GetOldKey.data.id | default('', true) | length) > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/f0d37915-4291-5099-a960-574d79a696fc",
+                    "step_name": "IsRevoked"
+                  },
+                  {
+                    "option": "Key lookup failed",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/6ab0a08b-8894-5e28-b829-23d8258726df",
+                    "step_name": "LookupFailed"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "900",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "a0f4061d-fcdb-5a43-a68a-6e077245a08d"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "IsRevoked",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "Key is revoked - replace it",
+                    "condition": "{{ vars.steps.GetOldKey.data.status == 'revoked' }}",
+                    "step_iri": "/api/3/workflow_steps/af0a8833-c105-5844-8bcf-7715c28b7ff8",
+                    "step_name": "SetNewName"
+                  },
+                  {
+                    "option": "Key is not revoked",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/54f8ec3b-8e1d-5e74-bda4-bd6a6b2811da",
+                    "step_name": "NotRevoked"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "1030",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "f0d37915-4291-5099-a960-574d79a696fc"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "SetNewName",
+              "description": null,
+              "arguments": {
+                "new_key_name": "{{ vars.steps.GetOldKey.data.keyName }}-recovered-{{ arrow.utcnow().int_timestamp }}"
+              },
+              "status": null,
+              "top": "1160",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "af0a8833-c105-5844-8bcf-7715c28b7ff8"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "CreateKey",
+              "description": null,
+              "arguments": {
+                "connector": "fortinet-fortiaigate",
+                "operation": "create_virtual_key",
+                "config": "",
+                "ignore_errors": true,
+                "params": {
+                  "workspace_id": "{{ vars.steps.GetOldKey.data.workspace.id }}",
+                  "key_name": "{{ vars.new_key_name }}",
+                  "expires_at": "",
+                  "expires_in_days": "{{ vars.expires_in_days }}",
+                  "tpm": "{{ vars.steps.GetOldKey.data.tpm | default('', true) }}",
+                  "rpm": "{{ vars.steps.GetOldKey.data.rpm | default('', true) }}",
+                  "provider_ids": "{{ vars.steps.GetOldKey.data.providerAccess | default([], true) | map(attribute='providerId') | join(',') }}"
+                },
+                "version": "1.7.1",
+                "name": "Fortinet FortiAIGate",
+                "operationTitle": "Create Virtual Key",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1290",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "78a44043-15f7-58da-96c1-56f05e0de719"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "KeyCreated",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "Replacement key issued",
+                    "condition": "{{ (vars.steps.CreateKey.data.new_secret | default('', true) | length) > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/a1ab1040-e802-5d61-b181-1a03538814d8",
+                    "step_name": "StoreSecret"
+                  },
+                  {
+                    "option": "Key could not be created",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/6ca59a4c-87ac-564b-8b09-27d25020129a",
+                    "step_name": "CreateFailed"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "1420",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "6319fb96-fc2c-50d0-9f0a-28312f516177"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "StoreSecret",
+              "description": null,
+              "arguments": {
+                "connector": "hashicorp-vault-kv",
+                "operation": "patch_secret",
+                "config": "",
+                "ignore_errors": true,
+                "params": {
+                  "path": "{{ vars.secret_path }}",
+                  "secret_data": "{{ {\"api_key\": vars.steps.CreateKey.data.new_secret} | tojson }}"
+                },
+                "version": "1.2.1",
+                "name": "HashiCorp Vault KV",
+                "operationTitle": "Update Secret Fields",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1550",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "a1ab1040-e802-5d61-b181-1a03538814d8"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Stored",
+              "description": null,
+              "arguments": {
+                "conditions": [
+                  {
+                    "option": "Stored in Vault",
+                    "condition": "{{ (vars.steps.StoreSecret.data.version | default(0, true) | int) > 0 }}",
+                    "step_iri": "/api/3/workflow_steps/b70507a2-4e86-5e97-83e6-3b84c9ae2883",
+                    "step_name": "TagSecret"
+                  },
+                  {
+                    "option": "Vault write failed - undo the new key",
+                    "default": true,
+                    "step_iri": "/api/3/workflow_steps/4ed5f462-c877-5415-bb9f-f28151e570c9",
+                    "step_name": "UndoKey"
+                  }
+                ]
+              },
+              "status": null,
+              "top": "1680",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/12254cf5-5db7-4b1a-8cb1-3af081924b28",
+              "group": null,
+              "uuid": "c3c4ed04-9b0b-5275-882f-2c42b0504f08"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "UndoKey",
+              "description": null,
+              "arguments": {
+                "connector": "fortinet-fortiaigate",
+                "operation": "revoke_virtual_key",
+                "config": "",
+                "params": {
+                  "key_id": "{{ vars.steps.CreateKey.data.id }}",
+                  "reason": "Recovery failed: the new secret could not be stored in Vault"
+                },
+                "version": "1.7.1",
+                "name": "Fortinet FortiAIGate",
+                "operationTitle": "Revoke Virtual Key",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1810",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "4ed5f462-c877-5415-bb9f-f28151e570c9"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "TagSecret",
+              "description": null,
+              "arguments": {
+                "connector": "hashicorp-vault-kv",
+                "operation": "patch_metadata",
+                "config": "",
+                "params": {
+                  "path": "{{ vars.secret_path }}",
+                  "custom_metadata": "{{ {\"faig_key_id\": vars.steps.CreateKey.data.id, \"faig_key_name\": vars.steps.CreateKey.data.keyName,\n    \"faig_workspace_id\": vars.steps.CreateKey.data.workspace.id | default(\"\"),\n    \"faig_expires_at\": vars.steps.CreateKey.data.expiresAt | default(\"\"),\n    \"faig_recovered_from\": vars.steps.GetOldKey.data.id,\n    \"faig_recovered_at\": arrow.utcnow().isoformat()} | tojson }}"
+                },
+                "version": "1.2.1",
+                "name": "HashiCorp Vault KV",
+                "operationTitle": "Update Secret Metadata",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1810",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "b70507a2-4e86-5e97-83e6-3b84c9ae2883"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "VerifyKey",
+              "description": null,
+              "arguments": {
+                "connector": "fortinet-fortiaigate",
+                "operation": "check_key",
+                "config": "",
+                "params": {
+                  "api_key": "{{ vars.steps.CreateKey.data.new_secret }}"
+                },
+                "version": "1.7.1",
+                "name": "Fortinet FortiAIGate",
+                "operationTitle": "Check API Key",
+                "step_variables": [],
+                "pickFromTenant": false
+              },
+              "status": null,
+              "top": "1940",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/0bfed618-0316-11e7-93ae-92361f002671",
+              "group": null,
+              "uuid": "bf2fe0af-faf6-58ec-821f-a703da86587d"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "BadPath",
+              "description": null,
+              "arguments": {
+                "secret_path": "{{ vars.secret_path }}",
+                "key_id": "",
+                "old_key_id": "",
+                "key_name": "",
+                "expires_at": "",
+                "outcome": "{{ 'secret_path_required' if not vars.secret_path else 'secret_path_not_allowed' }}"
+              },
+              "status": null,
+              "top": "510",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "dae1efed-a8d5-5af4-879c-92cd83ef88e2"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "NoSecret",
+              "description": null,
+              "arguments": {
+                "secret_path": "{{ vars.secret_path }}",
+                "key_id": "",
+                "old_key_id": "",
+                "key_name": "",
+                "expires_at": "",
+                "outcome": "{{ 'not_tagged' if vars.steps.ReadSecretMeta.data.exists else 'secret_not_found' }}"
+              },
+              "status": null,
+              "top": "770",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "e32481be-9357-5a35-bfce-0e2272dd714b"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "LookupFailed",
+              "description": null,
+              "arguments": {
+                "secret_path": "{{ vars.secret_path }}",
+                "key_id": "",
+                "old_key_id": "{{ vars.steps.ReadSecretMeta.data.custom_metadata.faig_key_id }}",
+                "key_name": "",
+                "expires_at": "",
+                "outcome": "key_lookup_failed"
+              },
+              "status": null,
+              "top": "1030",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "6ab0a08b-8894-5e28-b829-23d8258726df"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "NotRevoked",
+              "description": null,
+              "arguments": {
+                "secret_path": "{{ vars.secret_path }}",
+                "key_id": "",
+                "old_key_id": "{{ vars.steps.GetOldKey.data.id }}",
+                "key_name": "{{ vars.steps.GetOldKey.data.keyName }}",
+                "expires_at": "{{ vars.steps.GetOldKey.data.expiresAt | default(\"\") }}",
+                "outcome": "key_not_revoked"
+              },
+              "status": null,
+              "top": "1160",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "54f8ec3b-8e1d-5e74-bda4-bd6a6b2811da"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "CreateFailed",
+              "description": null,
+              "arguments": {
+                "secret_path": "{{ vars.secret_path }}",
+                "key_id": "",
+                "old_key_id": "{{ vars.steps.GetOldKey.data.id }}",
+                "key_name": "",
+                "expires_at": "",
+                "outcome": "create_failed"
+              },
+              "status": null,
+              "top": "1550",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "6ca59a4c-87ac-564b-8b09-27d25020129a"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "WriteFailed",
+              "description": null,
+              "arguments": {
+                "secret_path": "{{ vars.secret_path }}",
+                "key_id": "{{ vars.steps.CreateKey.data.id }}",
+                "old_key_id": "{{ vars.steps.GetOldKey.data.id }}",
+                "key_name": "{{ vars.steps.CreateKey.data.keyName }}",
+                "expires_at": "",
+                "outcome": "write_failed"
+              },
+              "status": null,
+              "top": "1940",
+              "left": "540",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "9e64f231-f026-50fb-a3c6-11fddd1b0ef5"
+            },
+            {
+              "@type": "WorkflowStep",
+              "name": "Recovered",
+              "description": null,
+              "arguments": {
+                "secret_path": "{{ vars.secret_path }}",
+                "key_id": "{{ vars.steps.CreateKey.data.id }}",
+                "old_key_id": "{{ vars.steps.GetOldKey.data.id }}",
+                "key_name": "{{ vars.steps.CreateKey.data.keyName }}",
+                "expires_at": "{{ vars.steps.CreateKey.data.expiresAt | default(\"\") }}",
+                "outcome": "{{ 'recovered' if vars.steps.VerifyKey.data.valid | default(false) else 'recovered_unverified' }}"
+              },
+              "status": null,
+              "top": "2070",
+              "left": "200",
+              "stepType": "/api/3/workflow_step_types/04d0cf46-b6a8-42c4-8683-60a7eaa69e8f",
+              "group": null,
+              "uuid": "d71207e8-8c5b-5f46-8071-f16d0ee2836d"
+            }
+          ],
+          "routes": [
+            {
+              "@type": "WorkflowRoute",
+              "name": "Start -> ParseRequest",
+              "targetStep": "/api/3/workflow_steps/9c7ca56b-f837-52c7-9ae5-bf2b22f7a84d",
+              "sourceStep": "/api/3/workflow_steps/9a57a4b7-1c9c-5b0b-9af3-6ffba185aa66",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "ee80ace9-c90b-5a62-adfc-1bfc62a99839"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "ParseRequest -> PathAllowed",
+              "targetStep": "/api/3/workflow_steps/7e7813b5-92d7-54f0-8eaa-2d1f76bb8052",
+              "sourceStep": "/api/3/workflow_steps/9c7ca56b-f837-52c7-9ae5-bf2b22f7a84d",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "88f3fb7b-0fd8-583c-a05a-081e3fba14a0"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "PathAllowed -> ReadSecretMeta",
+              "targetStep": "/api/3/workflow_steps/15bee753-d273-5660-9b74-8c32fedcd09b",
+              "sourceStep": "/api/3/workflow_steps/7e7813b5-92d7-54f0-8eaa-2d1f76bb8052",
+              "label": "Path given and allowed",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "f178498a-eec7-5ed9-ba8d-205d1ef2d935"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "PathAllowed -> BadPath",
+              "targetStep": "/api/3/workflow_steps/dae1efed-a8d5-5af4-879c-92cd83ef88e2",
+              "sourceStep": "/api/3/workflow_steps/7e7813b5-92d7-54f0-8eaa-2d1f76bb8052",
+              "label": "Path missing or not allowed",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "b2d85c7a-5317-547d-ac21-ffcdffba5197"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "ReadSecretMeta -> TaggedSecret",
+              "targetStep": "/api/3/workflow_steps/36ad6f89-171e-5b2a-8c71-8ad8b5cbbc50",
+              "sourceStep": "/api/3/workflow_steps/15bee753-d273-5660-9b74-8c32fedcd09b",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "30886768-588b-561f-83dd-8c89348d80b6"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "TaggedSecret -> GetOldKey",
+              "targetStep": "/api/3/workflow_steps/f8bd8866-f73a-5b33-b30e-4325faf24040",
+              "sourceStep": "/api/3/workflow_steps/36ad6f89-171e-5b2a-8c71-8ad8b5cbbc50",
+              "label": "Secret exists and names its key",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "fac38d73-f3b4-559f-b171-29bddad652e5"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "TaggedSecret -> NoSecret",
+              "targetStep": "/api/3/workflow_steps/e32481be-9357-5a35-bfce-0e2272dd714b",
+              "sourceStep": "/api/3/workflow_steps/36ad6f89-171e-5b2a-8c71-8ad8b5cbbc50",
+              "label": "Secret missing or not tagged",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "5e16247b-f4b5-5f6d-8e94-e8b82234eecf"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "GetOldKey -> OldKeyFound",
+              "targetStep": "/api/3/workflow_steps/a0f4061d-fcdb-5a43-a68a-6e077245a08d",
+              "sourceStep": "/api/3/workflow_steps/f8bd8866-f73a-5b33-b30e-4325faf24040",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "cfdded8a-a145-5595-864a-633aa84b2611"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "OldKeyFound -> IsRevoked",
+              "targetStep": "/api/3/workflow_steps/f0d37915-4291-5099-a960-574d79a696fc",
+              "sourceStep": "/api/3/workflow_steps/a0f4061d-fcdb-5a43-a68a-6e077245a08d",
+              "label": "Key found on the gateway",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "05d5d293-e53e-5d15-b016-9c292cc48cef"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "OldKeyFound -> LookupFailed",
+              "targetStep": "/api/3/workflow_steps/6ab0a08b-8894-5e28-b829-23d8258726df",
+              "sourceStep": "/api/3/workflow_steps/a0f4061d-fcdb-5a43-a68a-6e077245a08d",
+              "label": "Key lookup failed",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "4ec3a373-3f91-550b-b637-561a15fae0d5"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "IsRevoked -> SetNewName",
+              "targetStep": "/api/3/workflow_steps/af0a8833-c105-5844-8bcf-7715c28b7ff8",
+              "sourceStep": "/api/3/workflow_steps/f0d37915-4291-5099-a960-574d79a696fc",
+              "label": "Key is revoked - replace it",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "fa479d78-8ab8-55ec-b218-9d0fd6b27dfa"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "IsRevoked -> NotRevoked",
+              "targetStep": "/api/3/workflow_steps/54f8ec3b-8e1d-5e74-bda4-bd6a6b2811da",
+              "sourceStep": "/api/3/workflow_steps/f0d37915-4291-5099-a960-574d79a696fc",
+              "label": "Key is not revoked",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "c5fa6b44-1a20-5f14-9a4b-8ec3da433f2a"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "SetNewName -> CreateKey",
+              "targetStep": "/api/3/workflow_steps/78a44043-15f7-58da-96c1-56f05e0de719",
+              "sourceStep": "/api/3/workflow_steps/af0a8833-c105-5844-8bcf-7715c28b7ff8",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "007624e4-9622-5379-8180-595a959c41c6"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "CreateKey -> KeyCreated",
+              "targetStep": "/api/3/workflow_steps/6319fb96-fc2c-50d0-9f0a-28312f516177",
+              "sourceStep": "/api/3/workflow_steps/78a44043-15f7-58da-96c1-56f05e0de719",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "ac1027eb-0f5a-505a-9de4-30d2344d5cd0"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "KeyCreated -> StoreSecret",
+              "targetStep": "/api/3/workflow_steps/a1ab1040-e802-5d61-b181-1a03538814d8",
+              "sourceStep": "/api/3/workflow_steps/6319fb96-fc2c-50d0-9f0a-28312f516177",
+              "label": "Replacement key issued",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "cac7d154-4dd7-5f65-9ad8-ebb4180f6cec"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "KeyCreated -> CreateFailed",
+              "targetStep": "/api/3/workflow_steps/6ca59a4c-87ac-564b-8b09-27d25020129a",
+              "sourceStep": "/api/3/workflow_steps/6319fb96-fc2c-50d0-9f0a-28312f516177",
+              "label": "Key could not be created",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "cfad1a08-8b88-5758-b314-5c01b525d18c"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "StoreSecret -> Stored",
+              "targetStep": "/api/3/workflow_steps/c3c4ed04-9b0b-5275-882f-2c42b0504f08",
+              "sourceStep": "/api/3/workflow_steps/a1ab1040-e802-5d61-b181-1a03538814d8",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "ab818fde-df83-5b09-bc27-a2c17feabfdd"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Stored -> TagSecret",
+              "targetStep": "/api/3/workflow_steps/b70507a2-4e86-5e97-83e6-3b84c9ae2883",
+              "sourceStep": "/api/3/workflow_steps/c3c4ed04-9b0b-5275-882f-2c42b0504f08",
+              "label": "Stored in Vault",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "388b71cb-0c6e-5f75-9da8-b2e647c4972e"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "Stored -> UndoKey",
+              "targetStep": "/api/3/workflow_steps/4ed5f462-c877-5415-bb9f-f28151e570c9",
+              "sourceStep": "/api/3/workflow_steps/c3c4ed04-9b0b-5275-882f-2c42b0504f08",
+              "label": "Vault write failed - undo the new key",
+              "isExecuted": false,
+              "group": null,
+              "uuid": "c8f5899a-e01d-5908-8904-0bd876574562"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "UndoKey -> WriteFailed",
+              "targetStep": "/api/3/workflow_steps/9e64f231-f026-50fb-a3c6-11fddd1b0ef5",
+              "sourceStep": "/api/3/workflow_steps/4ed5f462-c877-5415-bb9f-f28151e570c9",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "83236625-7476-55b9-8dd2-e61e02e1c787"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "TagSecret -> VerifyKey",
+              "targetStep": "/api/3/workflow_steps/bf2fe0af-faf6-58ec-821f-a703da86587d",
+              "sourceStep": "/api/3/workflow_steps/b70507a2-4e86-5e97-83e6-3b84c9ae2883",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "504c112d-e570-5192-acf2-8da14887df9b"
+            },
+            {
+              "@type": "WorkflowRoute",
+              "name": "VerifyKey -> Recovered",
+              "targetStep": "/api/3/workflow_steps/d71207e8-8c5b-5f46-8071-f16d0ee2836d",
+              "sourceStep": "/api/3/workflow_steps/bf2fe0af-faf6-58ec-821f-a703da86587d",
+              "label": null,
+              "isExecuted": false,
+              "group": null,
+              "uuid": "b2af4d82-6eca-5830-a80d-0ba47dc689ef"
+            }
+          ],
+          "groups": [
+            {
+              "@type": "WorkflowGroup",
+              "name": "Note: ParseRequest",
+              "description": "The API body arrives as a raw JSON string in vars.request.body.",
+              "type": "note",
+              "isCollapsed": false,
+              "hasTriggerStep": false,
+              "hideInLogs": true,
+              "metadata": [],
+              "reusable": false,
+              "top": "250",
+              "left": "540",
+              "height": "94",
+              "width": "440",
+              "uuid": "3acb7ab9-0e79-5e23-81a5-9edbf1954517",
+              "recordTags": []
+            },
+            {
+              "@type": "WorkflowGroup",
+              "name": "Note: PathAllowed",
+              "description": "Same allowlist as onboarding - checked before any Vault call.",
+              "type": "note",
+              "isCollapsed": false,
+              "hasTriggerStep": false,
+              "hideInLogs": true,
+              "metadata": [],
+              "reusable": false,
+              "top": "380",
+              "left": "880",
+              "height": "94",
+              "width": "440",
+              "uuid": "3ad3652d-29f1-5fc6-be54-cca500d4e3a5",
+              "recordTags": []
+            },
+            {
+              "@type": "WorkflowGroup",
+              "name": "Note: IsRevoked",
+              "description": "Only a revoked key is replaced - never swap the key of a healthy app.",
+              "type": "note",
+              "isCollapsed": false,
+              "hasTriggerStep": false,
+              "hideInLogs": true,
+              "metadata": [],
+              "reusable": false,
+              "top": "1030",
+              "left": "880",
+              "height": "94",
+              "width": "440",
+              "uuid": "4da8cc63-6139-5456-9ba1-76395fa6008c",
+              "recordTags": []
+            },
+            {
+              "@type": "WorkflowGroup",
+              "name": "Note: SetNewName",
+              "description": "Key names are unique per workspace and a revoked key keeps its name, so the replacement gets a suffix.",
+              "type": "note",
+              "isCollapsed": false,
+              "hasTriggerStep": false,
+              "hideInLogs": true,
+              "metadata": [],
+              "reusable": false,
+              "top": "1160",
+              "left": "880",
+              "height": "94",
+              "width": "440",
+              "uuid": "d074335f-af59-529c-87d2-d2fab17f656b",
+              "recordTags": []
+            },
+            {
+              "@type": "WorkflowGroup",
+              "name": "Note: StoreSecret",
+              "description": "Patch only api_key; base_url, model and any other field are kept.",
+              "type": "note",
+              "isCollapsed": false,
+              "hasTriggerStep": false,
+              "hideInLogs": true,
+              "metadata": [],
+              "reusable": false,
+              "top": "1550",
+              "left": "880",
+              "height": "94",
+              "width": "440",
+              "uuid": "3dbb0b9c-08f2-596b-a99a-b39d56cef065",
+              "recordTags": []
+            },
+            {
+              "@type": "WorkflowGroup",
+              "name": "Note: Recovered",
+              "description": "Terminal - the replacement key, the revoked one it replaced, and the Vault path.",
+              "type": "note",
+              "isCollapsed": false,
+              "hasTriggerStep": false,
+              "hideInLogs": true,
+              "metadata": [],
+              "reusable": false,
+              "top": "2070",
+              "left": "540",
+              "height": "94",
+              "width": "440",
+              "uuid": "536364fd-f782-5343-bdbe-0b82224a70cf",
+              "recordTags": []
+            }
+          ],
+          "priority": "/api/3/picklists/9e8d41e4-8ada-4a2c-bd02-07f62c6d0a00",
+          "playbookOrigin": null,
+          "isEditable": true,
+          "uuid": "97932784-abe1-5be1-989a-e294ad83e282",
+          "owners": [],
+          "isPrivate": false
+        },
+        {
+          "@type": "Workflow",
           "name": "Heal Expired FortiAIGate Key in Vault",
           "aliasName": null,
           "tag": "",
@@ -3016,7 +3903,7 @@
             "key_field"
           ],
           "synchronous": false,
-          "lastModifyDate": 1792590295,
+          "lastModifyDate": 1795035010,
           "collection": "/api/3/workflow_collections/4fe1532e-7f9e-5e85-a1b2-cd75697515de",
           "versions": [],
           "triggerStep": "/api/3/workflow_steps/475e29dc-db52-5ee4-8a8f-ef5bb1bdd068",
@@ -3572,7 +4459,7 @@
             "overrideIfNoMatch"
           ],
           "synchronous": false,
-          "lastModifyDate": 1792590295,
+          "lastModifyDate": 1795035010,
           "collection": "/api/3/workflow_collections/4fe1532e-7f9e-5e85-a1b2-cd75697515de",
           "versions": [],
           "triggerStep": "/api/3/workflow_steps/f89a3a85-e3b7-5ee2-8455-72894051cd66",
@@ -3793,7 +4680,7 @@
           "remoteExecutableFlag": 0,
           "parameters": [],
           "synchronous": false,
-          "lastModifyDate": 1792590295,
+          "lastModifyDate": 1795035010,
           "collection": "/api/3/workflow_collections/4fe1532e-7f9e-5e85-a1b2-cd75697515de",
           "versions": [],
           "triggerStep": "/api/3/workflow_steps/b214cf39-2ea4-5f57-9d0c-9a28926bd813",
@@ -4099,7 +4986,7 @@
           "remoteExecutableFlag": 0,
           "parameters": [],
           "synchronous": false,
-          "lastModifyDate": 1792590295,
+          "lastModifyDate": 1795035010,
           "collection": "/api/3/workflow_collections/4fe1532e-7f9e-5e85-a1b2-cd75697515de",
           "versions": [],
           "triggerStep": "/api/3/workflow_steps/84a53081-bd4e-516b-bdee-b4912d0e79f8",

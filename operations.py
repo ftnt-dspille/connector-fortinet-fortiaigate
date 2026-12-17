@@ -19,7 +19,7 @@ from typing import Optional
 from urllib.parse import unquote, urlparse
 
 from connectors.core.connector import ConnectorError
-from pyfortiaigate import FaigError, FortiAIGate, key_id_from_secret
+from pyfortiaigate import FaigError, FortiAIGate, key_id_from_secret, secret_from_response
 
 operations = {}
 
@@ -241,7 +241,7 @@ def create_virtual_key(config, params):
     if not expires_at and _opt(params, 'expires_in_days') not in (None, ''):
         days = _days(params, 'expires_in_days', 30, 'Expires In (Days)')
         expires_at = _iso(datetime.now(timezone.utc) + timedelta(days=days))
-    return client.create_virtual_key(
+    created = client.create_virtual_key(
         workspace,
         _required(params, 'key_name'),
         provider_ids=providers or None,
@@ -249,6 +249,12 @@ def create_virtual_key(config, params):
         tpm=_int_opt(params, 'tpm'),
         rpm=_int_opt(params, 'rpm'),
     )
+    # The gateway shows a new key's secret once, as secretKey. Also return it as
+    # new_secret, the name Renew Virtual Key uses, so a playbook reads one field
+    # whether it created or renewed the key (the onboarding playbook stores it).
+    record = dict(created)
+    record['new_secret'] = secret_from_response(created) or record.get('secretKey')
+    return record
 
 
 operations['create_virtual_key'] = create_virtual_key
@@ -299,6 +305,40 @@ def _iso(moment):
     return moment.strftime('%Y-%m-%dT%H:%M:%S.000Z')
 
 
+def _parse_expiry(value):
+    """A FortiAIGate timestamp (ISO 8601, usually ending in Z) as an aware datetime, or None."""
+    if not value:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _extend_active_key(client, ref, days):
+    """Move an ACTIVE key's expiry out to ``days`` from now when it would come sooner.
+
+    Returns ``{'key_id', 'old_expires_at', 'expires_at'}`` when it did, else None: an
+    expired key (pyfortiaigate extends it itself), a revoked or suspended one (the
+    renew refuses it), a key with no expiry, or one already expiring later than the
+    new date are all left to the renew call. An expiry is never shortened.
+    """
+    key = client.virtual_key(ref)
+    if str(key.get('status')) != 'active':
+        return None
+    now = datetime.now(timezone.utc)
+    current = _parse_expiry(key.get('expiresAt'))
+    if current is None or current <= now:
+        return None
+    target = now + timedelta(days=days)
+    if current >= target:
+        return None
+    new_expiry = _iso(target)
+    client.update_virtual_key(str(key.get('id')), expires_at=new_expiry)
+    return {'key_id': str(key.get('id')), 'old_expires_at': key.get('expiresAt'), 'expires_at': new_expiry}
+
+
 def renew_virtual_key(config, params):
     """Give a virtual key a new secret, keeping its id, name, limits and policies.
 
@@ -317,16 +357,29 @@ def renew_virtual_key(config, params):
     """
     ref = _key_ref(params)
     days = _days(params, 'expires_in_days', 30, 'Extend By (Days)')
+    client = _client(config)
+    # pyfortiaigate extends only an EXPIRED key. A key renewed BEFORE it expires
+    # must not expire anyway a few days later, so an active key whose expiry is
+    # sooner than Extend By is moved out here first (never shortened, and put back
+    # if the rotate then fails).
+    pre = _extend_active_key(client, ref, days)
     try:
-        renewed = _client(config).renew_virtual_key(ref, expires_in_days=days)
+        renewed = client.renew_virtual_key(ref, expires_in_days=days)
     except ValueError as err:  # a revoked or suspended key, or days out of range
         raise ConnectorError(str(err))
+    except Exception:
+        if pre:
+            try:
+                client.update_virtual_key(pre['key_id'], expires_at=pre['old_expires_at'])
+            except Exception:  # noqa: BLE001 - best effort; the rotate error is what matters
+                pass
+        raise
     return {
-        'method': renewed.method,
+        'method': 'extended_and_rotated' if pre else renewed.method,
         'key_id': renewed.key_id,
         'old_status': renewed.old_status,
-        'old_expires_at': getattr(renewed, 'old_expires_at', None),
-        'expires_at': renewed.expires_at,
+        'old_expires_at': pre['old_expires_at'] if pre else getattr(renewed, 'old_expires_at', None),
+        'expires_at': pre['expires_at'] if pre else renewed.expires_at,
         'secretKey': renewed.secret,
         'new_secret': renewed.secret,
         'key': {k: v for k, v in renewed.record.items() if k != 'secretKey'},

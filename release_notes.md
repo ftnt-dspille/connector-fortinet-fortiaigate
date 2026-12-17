@@ -1,5 +1,34 @@
 # fortinet-fortiaigate release notes
 
+## 1.7.3
+
+- Renew Virtual Key now moves an ACTIVE key's expiry out to Extend By (Days) from
+  now when it would expire sooner. Before, only an already-expired key was
+  extended; a key renewed ahead of its expiry (the scheduled "Renew Expiring
+  FortiAIGate Keys in Vault" sweep) got a new secret but kept its old expiry and
+  was rotated again on every sweep until it finally expired. The expiry is never
+  shortened (a key already expiring later is only rotated), and if the rotate
+  fails the original expiry is put back. The result's `method` is
+  `extended_and_rotated` whenever the expiry moved.
+- New playbook "Recover Revoked FortiAIGate Key in Vault" (API route
+  `fortiaigate/recover-key`): when the key behind a Vault secret was revoked, it
+  issues a replacement key in the same workspace (the revoked key's rate and
+  token limits and providers are copied), patches only `api_key` in the same
+  secret, re-tags it (`faig_key_id`, `faig_recovered_from`, `faig_recovered_at`)
+  and verifies the new key. Only a revoked key is replaced; an active or expired
+  key is refused with `key_not_revoked`. If the Vault write fails the new key is
+  revoked again.
+- The secret-path / secret-folder allowlist conditions in the onboarding and
+  revocation playbooks evaluated to an empty string, not a boolean, when the
+  path was empty, so the run failed ("Condition is not boolean") instead of
+  ending with `secret_path_required` / `bad_request`. They now always yield a
+  boolean.
+- Create Virtual Key now also returns the new key's secret as `new_secret` (the
+  field Renew Virtual Key already used). The "Onboard FortiAIGate Key to Vault"
+  playbook reads `CreateKey.data.new_secret`, which the create operation did not
+  return, so onboarding created the key and then could not store it: the run
+  revoked the key again and ended `write_failed`.
+
 ## 1.7.1
 
 Closes the gap between the 1.6.12/1.7.0 release notes and the shipped

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -156,6 +156,8 @@ def test_an_unknown_key_is_a_connector_error(fake, config):
 def test_create_virtual_key_returns_the_secret_once(fake, config):
     created = run(config, 'create_virtual_key', {'workspace_id': 'Default', 'key_name': 'delta'})
     assert created['secretKey'].startswith('faig_')
+    # the onboarding playbook reads new_secret, the field Renew Virtual Key also returns
+    assert created['new_secret'] == created['secretKey']
     # 8.0.2 refuses a key with no model access: the workspace's enabled providers are granted.
     assert fake.last_create_body == {'keyName': 'delta', 'providerAccess': [
         {'providerId': 'openai', 'allKeys': True, 'allModels': True}]}
@@ -207,6 +209,24 @@ def test_renew_rotates_an_active_key_in_place(fake, config):
     assert result['secretKey'].startswith('faig_')
     assert 'secretKey' not in result['key']
     assert fake.last_put_body is None
+
+
+def test_renew_extends_an_active_key_that_expires_sooner_than_extend_by(fake, config):
+    soon = (datetime.now(timezone.utc) + timedelta(days=1)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    fake.keys[K_ALPHA]['expiresAt'] = soon
+    result = run(config, 'renew_virtual_key', {'key_id': 'alpha', 'expires_in_days': '7'})
+    assert result['method'] == 'extended_and_rotated'
+    assert result['old_expires_at'] == soon and result['expires_at'] > soon
+    assert fake.last_put_body['expiresAt'] == result['expires_at']
+    assert fake.keys[K_ALPHA]['expiresAt'] == result['expires_at']
+
+
+def test_renew_never_shortens_an_active_keys_expiry(fake, config):
+    later = (datetime.now(timezone.utc) + timedelta(days=60)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    fake.keys[K_ALPHA]['expiresAt'] = later
+    result = run(config, 'renew_virtual_key', {'key_id': 'alpha', 'expires_in_days': '7'})
+    assert result['method'] == 'rotated'
+    assert fake.last_put_body is None and fake.keys[K_ALPHA]['expiresAt'] == later
 
 
 def test_renew_extends_an_expired_key_then_rotates_it(fake, config):

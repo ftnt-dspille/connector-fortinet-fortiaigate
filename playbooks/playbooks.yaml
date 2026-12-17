@@ -351,7 +351,7 @@ playbooks:
           allowed chars but still walks the tree.
         conditions:
           - display: Path given and allowed
-            when: "{{ vars.secret_path and (vars.secret_path | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) and '..' not in vars.secret_path.split('/') and '.' not in vars.secret_path.split('/') }}"
+            when: "{{ (vars.secret_path | length) > 0 and (vars.secret_path | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) is not none and '..' not in vars.secret_path.split('/') and '.' not in vars.secret_path.split('/') }}"
             next: CheckPathFree
           - display: Path missing or not allowed
             default: true
@@ -533,7 +533,7 @@ playbooks:
         type: decision
         conditions:
           - display: Have key_id, request_id and a safe secret_folder
-            when: "{{ (vars.key_id | string | length) > 0 and (vars.request_id | string | length) > 0 and vars.secret_folder and (vars.secret_folder | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) and '..' not in vars.secret_folder.split('/') and '.' not in vars.secret_folder.split('/') }}"
+            when: "{{ (vars.key_id | string | length) > 0 and (vars.request_id | string | length) > 0 and (vars.secret_folder | length) > 0 and (vars.secret_folder | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) is not none and '..' not in vars.secret_folder.split('/') and '.' not in vars.secret_folder.split('/') }}"
             next: VerifyBlock
           - display: Missing a required field - refuse
             default: true
@@ -937,6 +937,277 @@ playbooks:
           error: key_id, request_id and a safe secret_folder are required
           peers_rotated: []
           peers_failed: []
+
+  # - Recovery: the key behind a Vault secret was revoked (a revoked key cannot -
+  # - be revived), so issue a replacement and put it in the same secret. -
+
+  - name: Recover Revoked FortiAIGate Key in Vault
+    description: >-
+      API endpoint that brings an app back after the FortiAIGate key behind its
+      Vault secret was revoked. A revoked key cannot be renewed or rotated, so
+      this issues a REPLACEMENT key in the same workspace, with the old key's
+      rate and token limits and provider access, and writes its secret into the
+      same Vault secret (only api_key changes; base_url, model and any other
+      field are kept). An app that reads the secret, for example through a Vault
+      watcher or agent, picks the new key up on its own.
+
+      POST a JSON body: secret_path (required: the Vault secret that holds the
+      revoked key) and expires_in_days (default 7). The secret must carry the
+      faig_key_id tag. Only a key whose status is revoked is replaced: an
+      active or expired key is refused with key_not_revoked, so a healthy
+      app's key is never swapped; use the renewal playbooks for those.
+
+      The replacement is verified on the data plane. If the Vault write fails,
+      the new key is revoked again, so no working key is left outside Vault. The
+      secret's metadata gets the new faig_key_id, faig_key_name and
+      faig_expires_at, plus faig_recovered_from (the revoked key id) and
+      faig_recovered_at; the earlier faig_revoked_* stamps are kept as history.
+      Ends with outcome (recovered, recovered_unverified, key_not_revoked,
+      secret_not_found, not_tagged, key_lookup_failed, create_failed,
+      write_failed, secret_path_required or secret_path_not_allowed), secret_path,
+      key_id (the new key), old_key_id, key_name and expires_at. The default
+      HashiCorp Vault KV configuration needs read and patch on the metadata path
+      and patch on the data path. Replacement keys do not copy guardrail policy
+      ids: the gateway applies its organization-wide policies to every new key.
+    is_active: true
+    debug: true
+    parameters: [api_body]
+    steps:
+
+      - name: Start
+        type: api_endpoint
+        next: ParseRequest
+        route: fortiaigate/recover-key
+
+      - name: ParseRequest
+        type: set_variable
+        next: PathAllowed
+        comment: The API body arrives as a raw JSON string in vars.request.body.
+        vars:
+          secret_path: "{{ (vars.request.body | from_json if vars.request.body is string else vars.request.body).secret_path | default('', true) | trim('/') }}"
+          expires_in_days: "{{ (vars.request.body | from_json if vars.request.body is string else vars.request.body).expires_in_days | default(7, true) }}"
+
+      - name: PathAllowed
+        type: decision
+        comment: Same allowlist as onboarding - checked before any Vault call.
+        conditions:
+          - display: Path given and allowed
+            when: "{{ (vars.secret_path | length) > 0 and (vars.secret_path | regex_search('^[A-Za-z0-9_-][A-Za-z0-9_./-]*$')) is not none and '..' not in vars.secret_path.split('/') and '.' not in vars.secret_path.split('/') }}"
+            next: ReadSecretMeta
+          - display: Path missing or not allowed
+            default: true
+            next: BadPath
+
+      - name: ReadSecretMeta
+        type: connector
+        next: TaggedSecret
+        connector: hashicorp-vault-kv
+        operation: read_metadata
+        config: ''
+        params:
+          path: '{{ vars.secret_path }}'
+          missing_ok: true
+
+      - name: TaggedSecret
+        type: decision
+        conditions:
+          - display: Secret exists and names its key
+            when: "{{ vars.steps.ReadSecretMeta.data.exists and (vars.steps.ReadSecretMeta.data.custom_metadata.faig_key_id | default('', true) | length) > 0 }}"
+            next: GetOldKey
+          - display: Secret missing or not tagged
+            default: true
+            next: NoSecret
+
+      - name: GetOldKey
+        type: connector
+        next: OldKeyFound
+        connector: fortinet-fortiaigate
+        operation: get_virtual_key
+        config: ''
+        ignore_errors: true
+        params:
+          key_id: '{{ vars.steps.ReadSecretMeta.data.custom_metadata.faig_key_id }}'
+
+      - name: OldKeyFound
+        type: decision
+        conditions:
+          - display: Key found on the gateway
+            when: "{{ (vars.steps.GetOldKey.data.id | default('', true) | length) > 0 }}"
+            next: IsRevoked
+          - display: Key lookup failed
+            default: true
+            next: LookupFailed
+
+      - name: IsRevoked
+        type: decision
+        comment: Only a revoked key is replaced - never swap the key of a healthy app.
+        conditions:
+          - display: Key is revoked - replace it
+            when: "{{ vars.steps.GetOldKey.data.status == 'revoked' }}"
+            next: SetNewName
+          - display: Key is not revoked
+            default: true
+            next: NotRevoked
+
+      - name: SetNewName
+        type: set_variable
+        next: CreateKey
+        comment: Key names are unique per workspace and a revoked key keeps its name, so the replacement gets a suffix.
+        vars:
+          new_key_name: "{{ vars.steps.GetOldKey.data.keyName }}-recovered-{{ arrow.utcnow().int_timestamp }}"
+
+      - name: CreateKey
+        type: connector
+        next: KeyCreated
+        connector: fortinet-fortiaigate
+        operation: create_virtual_key
+        config: ''
+        ignore_errors: true
+        params:
+          workspace_id: '{{ vars.steps.GetOldKey.data.workspace.id }}'
+          key_name: '{{ vars.new_key_name }}'
+          expires_at: ''
+          expires_in_days: '{{ vars.expires_in_days }}'
+          tpm: "{{ vars.steps.GetOldKey.data.tpm | default('', true) }}"
+          rpm: "{{ vars.steps.GetOldKey.data.rpm | default('', true) }}"
+          provider_ids: "{{ vars.steps.GetOldKey.data.providerAccess | default([], true) | map(attribute='providerId') | join(',') }}"
+
+      - name: KeyCreated
+        type: decision
+        conditions:
+          - display: Replacement key issued
+            when: "{{ (vars.steps.CreateKey.data.new_secret | default('', true) | length) > 0 }}"
+            next: StoreSecret
+          - display: Key could not be created
+            default: true
+            next: CreateFailed
+
+      - name: StoreSecret
+        type: connector
+        next: Stored
+        comment: Patch only api_key; base_url, model and any other field are kept.
+        connector: hashicorp-vault-kv
+        operation: patch_secret
+        config: ''
+        ignore_errors: true
+        params:
+          path: '{{ vars.secret_path }}'
+          secret_data: '{{ {"api_key": vars.steps.CreateKey.data.new_secret} | tojson }}'
+
+      - name: Stored
+        type: decision
+        conditions:
+          - display: Stored in Vault
+            when: "{{ (vars.steps.StoreSecret.data.version | default(0, true) | int) > 0 }}"
+            next: TagSecret
+          - display: Vault write failed - undo the new key
+            default: true
+            next: UndoKey
+
+      - name: UndoKey
+        type: connector
+        next: WriteFailed
+        connector: fortinet-fortiaigate
+        operation: revoke_virtual_key
+        config: ''
+        params:
+          key_id: '{{ vars.steps.CreateKey.data.id }}'
+          reason: 'Recovery failed: the new secret could not be stored in Vault'
+
+      - name: TagSecret
+        type: connector
+        next: VerifyKey
+        connector: hashicorp-vault-kv
+        operation: patch_metadata
+        config: ''
+        params:
+          path: '{{ vars.secret_path }}'
+          custom_metadata: >-
+            {{ {"faig_key_id": vars.steps.CreateKey.data.id, "faig_key_name": vars.steps.CreateKey.data.keyName,
+                "faig_workspace_id": vars.steps.CreateKey.data.workspace.id | default(""),
+                "faig_expires_at": vars.steps.CreateKey.data.expiresAt | default(""),
+                "faig_recovered_from": vars.steps.GetOldKey.data.id,
+                "faig_recovered_at": arrow.utcnow().isoformat()} | tojson }}
+
+      - name: VerifyKey
+        type: connector
+        next: Recovered
+        connector: fortinet-fortiaigate
+        operation: check_key
+        config: ''
+        params:
+          api_key: '{{ vars.steps.CreateKey.data.new_secret }}'
+
+      - name: BadPath
+        type: set_variable
+        vars:
+          secret_path: '{{ vars.secret_path }}'
+          key_id: ''
+          old_key_id: ''
+          key_name: ''
+          expires_at: ''
+          outcome: "{{ 'secret_path_required' if not vars.secret_path else 'secret_path_not_allowed' }}"
+
+      - name: NoSecret
+        type: set_variable
+        vars:
+          secret_path: '{{ vars.secret_path }}'
+          key_id: ''
+          old_key_id: ''
+          key_name: ''
+          expires_at: ''
+          outcome: "{{ 'not_tagged' if vars.steps.ReadSecretMeta.data.exists else 'secret_not_found' }}"
+
+      - name: LookupFailed
+        type: set_variable
+        vars:
+          secret_path: '{{ vars.secret_path }}'
+          key_id: ''
+          old_key_id: '{{ vars.steps.ReadSecretMeta.data.custom_metadata.faig_key_id }}'
+          key_name: ''
+          expires_at: ''
+          outcome: key_lookup_failed
+
+      - name: NotRevoked
+        type: set_variable
+        vars:
+          secret_path: '{{ vars.secret_path }}'
+          key_id: ''
+          old_key_id: '{{ vars.steps.GetOldKey.data.id }}'
+          key_name: '{{ vars.steps.GetOldKey.data.keyName }}'
+          expires_at: '{{ vars.steps.GetOldKey.data.expiresAt | default("") }}'
+          outcome: key_not_revoked
+
+      - name: CreateFailed
+        type: set_variable
+        vars:
+          secret_path: '{{ vars.secret_path }}'
+          key_id: ''
+          old_key_id: '{{ vars.steps.GetOldKey.data.id }}'
+          key_name: ''
+          expires_at: ''
+          outcome: create_failed
+
+      - name: WriteFailed
+        type: set_variable
+        vars:
+          secret_path: '{{ vars.secret_path }}'
+          key_id: '{{ vars.steps.CreateKey.data.id }}'
+          old_key_id: '{{ vars.steps.GetOldKey.data.id }}'
+          key_name: '{{ vars.steps.CreateKey.data.keyName }}'
+          expires_at: ''
+          outcome: write_failed
+
+      - name: Recovered
+        type: set_variable
+        comment: Terminal - the replacement key, the revoked one it replaced, and the Vault path.
+        vars:
+          secret_path: '{{ vars.secret_path }}'
+          key_id: '{{ vars.steps.CreateKey.data.id }}'
+          old_key_id: '{{ vars.steps.GetOldKey.data.id }}'
+          key_name: '{{ vars.steps.CreateKey.data.keyName }}'
+          expires_at: '{{ vars.steps.CreateKey.data.expiresAt | default("") }}'
+          outcome: "{{ 'recovered' if vars.steps.VerifyKey.data.valid | default(false) else 'recovered_unverified' }}"
 
   - name: Heal Expired FortiAIGate Key in Vault
     description: >-
