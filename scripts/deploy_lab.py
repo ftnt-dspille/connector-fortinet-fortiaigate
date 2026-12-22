@@ -108,15 +108,20 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--verify', action='store_true',
                         help='skip install/config, only re-run verifications')
+    parser.add_argument('--env', default=None,
+                        help='alternate env file (default: tests/.env)')
     args = parser.parse_args()
 
-    env = load_env(REPO / 'tests' / '.env')
+    env_path = Path(args.env) if args.env else REPO / 'tests' / '.env'
+    env = load_env(env_path)
+    if not env:
+        sys.exit('env file {0} is empty or missing'.format(env_path))
     missing = [k for k in ('FSR_BASE_URL', 'FSR_PASSWORD', 'FAIG_MGMT_URL',
-                           'FAIG_ADMIN_USER', 'FAIG_ADMIN_PASS',
-                           'VAULT_INTERNAL_ADDR', 'VAULT_TOKEN')
+                           'FAIG_ADMIN_USER', 'FAIG_ADMIN_PASS')
                if not env.get(k)]
     if missing:
-        sys.exit('tests/.env is missing: {0}'.format(', '.join(missing)))
+        sys.exit('{0} is missing: {1}'.format(env_path, ', '.join(missing)))
+    with_vault = bool(env.get('VAULT_INTERNAL_ADDR') and env.get('VAULT_TOKEN'))
 
     vault_repo = REPO.parent / 'hashicorp-vault-kv'
 
@@ -125,7 +130,8 @@ def main():
 
     if not args.verify:
         install(client, REPO, 'fortinet-fortiaigate')
-        install(client, vault_repo, 'hashicorp-vault-kv')
+        if with_vault:
+            install(client, vault_repo, 'hashicorp-vault-kv')
 
         configure(client, 'fortinet-fortiaigate', 'faig-lab', {
             'server': env['FAIG_MGMT_URL'],
@@ -135,19 +141,21 @@ def main():
             'data_plane_base': '',
             'timeout': '30',
         })
-        configure(client, 'hashicorp-vault-kv', 'vault-lab', {
-            'server': env['VAULT_INTERNAL_ADDR'],
-            'token': env['VAULT_TOKEN'],
-            'mount': 'secret',
-            'verify_ssl': False,
-            'timeout': '30',
-        })
+        if with_vault:
+            configure(client, 'hashicorp-vault-kv', 'vault-lab', {
+                'server': env['VAULT_INTERNAL_ADDR'],
+                'token': env['VAULT_TOKEN'],
+                'mount': 'secret',
+                'verify_ssl': False,
+                'timeout': '30',
+            })
 
     print('healthchecks:')
     verify(client, 'fortinet-fortiaigate', 'list_workspaces', 'faig-lab', {})
-    verify(client, 'hashicorp-vault-kv', 'get_health', 'vault-lab', {})
-    verify(client, 'hashicorp-vault-kv', 'read_secret', 'vault-lab',
-           {'path': 'lab/ai'})
+    if with_vault:
+        verify(client, 'hashicorp-vault-kv', 'get_health', 'vault-lab', {})
+        verify(client, 'hashicorp-vault-kv', 'read_secret', 'vault-lab',
+               {'path': 'lab/ai'})
     print('all good.')
 
 

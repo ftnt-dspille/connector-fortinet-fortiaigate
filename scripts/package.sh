@@ -37,6 +37,17 @@ for f in "${FILES[@]}"; do
     cp "$f" "dist/stage/${NAME}/$(dirname "$f")/"
 done
 tar czf "$OUT" -C dist/stage "${NAME}"
+# macOS bsdtar injects AppleDouble '._' members unless COPYFILE_DISABLE is set;
+# they break replace-install prechecks and pollute FortiSOAR imports.
+if [ -z "${COPYFILE_DISABLE+x}" ]; then
+    COPYFILE_DISABLE=1 tar czf "$OUT" -C dist/stage "${NAME}"
+else
+    tar czf "$OUT" -C dist/stage "${NAME}"
+fi
+if tar tzf "$OUT" 2>/dev/null | grep -q "/\._\|^\._"; then
+    echo "package: tarball contains AppleDouble '._' entries" >&2
+    exit 1
+fi
 rm -rf dist/stage
 
 echo "$OUT ($(printf '%s\n' "${FILES[@]}" | wc -l | tr -d ' ') files, $(du -h "$OUT" | cut -f1))"
