@@ -119,7 +119,7 @@
                   "within_days": "{{ vars.within_days }}",
                   "include_expired": true
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "List Expiring Virtual Keys",
                 "step_variables": [],
@@ -491,7 +491,7 @@
                   "expires_in_days": "{{ vars.extend_days }}"
                 },
                 "ignore_errors": true,
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Renew Virtual Key",
                 "step_variables": [],
@@ -622,7 +622,7 @@
                 "params": {
                   "api_key": "{{ vars.steps.RenewKey.data.new_secret }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Check API Key",
                 "step_variables": [],
@@ -1005,7 +1005,7 @@
                   "rpm": "",
                   "provider_ids": "{{ vars.providers }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Create Virtual Key",
                 "step_variables": [],
@@ -1084,7 +1084,7 @@
                   "key_id": "{{ vars.steps.CreateKey.data.id }}",
                   "reason": "Onboarding failed: the secret could not be stored in Vault"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Revoke Virtual Key",
                 "step_variables": [],
@@ -1133,7 +1133,7 @@
                 "params": {
                   "api_key": "{{ vars.steps.CreateKey.data.new_secret }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Check API Key",
                 "step_variables": [],
@@ -1528,7 +1528,7 @@
                 "params": {
                   "request_id": "{{ vars.request_id }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Get Traffic Log",
                 "step_variables": [],
@@ -1682,7 +1682,7 @@
                 "params": {
                   "key_id": "{{ vars.key_id }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Get Virtual Key",
                 "step_variables": [],
@@ -1734,7 +1734,7 @@
                 "params": {
                   "key_id": "{{ vars.key_id }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Revoke Virtual Key",
                 "step_variables": [],
@@ -1900,7 +1900,7 @@
                 "params": {
                   "key_id": "{{ vars.key_id }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Get Virtual Key",
                 "step_variables": [],
@@ -1952,7 +1952,7 @@
                 "params": {
                   "key_id": "{{ vars.key_id }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Revoke Virtual Key",
                 "step_variables": [],
@@ -3154,7 +3154,7 @@
                 "params": {
                   "key_id": "{{ vars.steps.ReadSecretMeta.data.custom_metadata.faig_key_id }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Get Virtual Key",
                 "step_variables": [],
@@ -3253,7 +3253,7 @@
                   "rpm": "{{ vars.steps.GetOldKey.data.rpm | default('', true) }}",
                   "provider_ids": "{{ vars.steps.GetOldKey.data.providerAccess | default([], true) | map(attribute='providerId') | join(',') }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Create Virtual Key",
                 "step_variables": [],
@@ -3358,7 +3358,7 @@
                   "key_id": "{{ vars.steps.CreateKey.data.id }}",
                   "reason": "Recovery failed: the new secret could not be stored in Vault"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Revoke Virtual Key",
                 "step_variables": [],
@@ -3407,7 +3407,7 @@
                 "params": {
                   "api_key": "{{ vars.steps.CreateKey.data.new_secret }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Check API Key",
                 "step_variables": [],
@@ -3976,7 +3976,7 @@
                 "params": {
                   "api_key": "{{ vars.steps.ReadCurrentSecret.data.data[vars.key_field] }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Check API Key",
                 "step_variables": [],
@@ -4028,7 +4028,7 @@
                   "key_id": "",
                   "api_key": "{{ vars.steps.ReadCurrentSecret.data.data[vars.key_field] }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Renew Virtual Key",
                 "step_variables": [],
@@ -4091,7 +4091,7 @@
                 "params": {
                   "api_key": "{{ vars.steps.RenewKey.data.secretKey }}"
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "operationTitle": "Check API Key",
                 "step_variables": [],
@@ -4800,7 +4800,7 @@
                   "max_items": "{{vars.max_items}}",
                   "workspace_id": ""
                 },
-                "version": "1.7.1",
+                "version": "1.7.3",
                 "name": "Fortinet FortiAIGate",
                 "step_variables": [],
                 "pickFromTenant": false
